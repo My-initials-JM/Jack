@@ -318,7 +318,7 @@
         <!-- Application Header -->
         <header class="glass-panel top-bar">
             <div class="top-left">
-                <h3 id="site-title" style="font-size: 17px; font-weight: 600;">Connecting...</h3>
+                <h3 id="site-title" style="font-size: 17px; font-weight: 600;">Jack Chat Site</h3>
                 <div class="badge amber" id="engine-status">
                     <span class="badge-dot"></span><span id="engine-status-text">Connecting</span>
                 </div>
@@ -336,7 +336,7 @@
 
         <!-- Input Section -->
         <div class="glass-panel input-bar">
-            <textarea id="msg-input" placeholder="Type a message..." onkeypress="window.handleEnter(event)"></textarea>
+            <textarea id="msg-input" placeholder="Type a message..." onkeydown="window.handleEnter(event)"></textarea>
             <button class="glass-pill" style="background: rgba(6, 182, 212, 0.22); border-color: rgba(6, 182, 212, 0.4); height: 48px; padding: 0 24px;" onclick="window.attemptSend()">Send</button>
         </div>
     </div>
@@ -346,7 +346,7 @@
         <div class="modal-content glass-panel">
             <h2>Identify Yourself</h2>
             <p style="font-size: 0.88rem; color: var(--text-secondary); line-height: 1.4;">Visitors can observe, but sending messages requires a display name.</p>
-            <input type="text" id="username-input" placeholder="Enter display name">
+            <input type="text" id="username-input" placeholder="Enter display name" onkeydown="if(event.key==='Enter') window.saveName()">
             <button class="glass-pill" style="background: rgba(6, 182, 212, 0.25);" onclick="window.saveName()">Join Chat</button>
             <button class="glass-pill" style="opacity: 0.7;" onclick="window.closeModal('name-modal')">Cancel</button>
         </div>
@@ -356,7 +356,7 @@
     <div id="admin-login-modal" class="modal-overlay">
         <div class="modal-content glass-panel">
             <h2>Admin Authentication</h2>
-            <input type="password" id="admin-pwd-input" placeholder="Enter Admin Password">
+            <input type="password" id="admin-pwd-input" placeholder="Enter Admin Password" onkeydown="if(event.key==='Enter') window.verifyAdmin()">
             <button class="glass-pill" style="background: rgba(6, 182, 212, 0.25);" onclick="window.verifyAdmin()">Login</button>
             <button class="glass-pill" style="opacity: 0.7;" onclick="window.closeModal('admin-login-modal')">Close</button>
         </div>
@@ -388,7 +388,6 @@
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
         import { getDatabase, ref, push, onValue, set, remove } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
 
-        // Integrated Project Credentials
         const firebaseConfig = {
             apiKey: "AIzaSyARtUFwx-iN_0kttcPaSXBK3Gfh8jxqY2A",
             authDomain: "jack-chat-site.firebaseapp.com",
@@ -406,7 +405,7 @@
         const messagesRef = ref(db, 'messages');
         const settingsRef = ref(db, 'settings');
 
-        let currentUser = sessionStorage.getItem('chat_username');
+        let currentUser = sessionStorage.getItem('chat_username') || "";
         let currentTitle = "Jack Chat Site";
         let currentNews = "";
 
@@ -445,6 +444,8 @@
                 document.getElementById('site-title').innerText = "Jack Chat Site";
                 document.title = "Jack Chat Site";
             }
+        }, (error) => {
+            console.error("Firebase settings read error:", error);
         });
 
         // Live Messages Listener
@@ -458,8 +459,8 @@
                     const div = document.createElement('div');
                     div.className = 'message ' + (msg.sender === currentUser ? 'own-message' : '');
                     
-                    const safeText = msg.text.replace(/</g, "&lt;").replace(/>/g, "&gt;");
-                    const safeName = msg.sender.replace(/</g, "&lt;").replace(/>/g, "&gt;");
+                    const safeText = String(msg.text || "").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+                    const safeName = String(msg.sender || "Anonymous").replace(/</g, "&lt;").replace(/>/g, "&gt;");
                     const timeString = formatTimestamp(msg.timestamp);
                     
                     div.innerHTML = `
@@ -473,11 +474,15 @@
                 });
                 chatBox.scrollTop = chatBox.scrollHeight;
             }
+        }, (error) => {
+            console.error("Firebase messages read error:", error);
+            alert("Database Connection Error: Ensure Database Rules are set to public test mode.");
         });
 
-        // Global Handlers
+        // Global Action Handlers
         window.attemptSend = () => {
-            const text = document.getElementById('msg-input').value.trim();
+            const inputField = document.getElementById('msg-input');
+            const text = inputField.value.trim();
             if (!text) return;
 
             if (!currentUser) {
@@ -489,9 +494,12 @@
                 sender: currentUser, 
                 text: text,
                 timestamp: Date.now()
+            }).then(() => {
+                inputField.value = "";
+            }).catch((err) => {
+                console.error("Send failed:", err);
+                alert("Failed to send message. Please check Firebase Rules permission.");
             });
-            
-            document.getElementById('msg-input').value = "";
         };
 
         window.handleEnter = (e) => {
@@ -502,7 +510,8 @@
         };
 
         window.saveName = () => {
-            const name = document.getElementById('username-input').value.trim();
+            const nameInput = document.getElementById('username-input');
+            const name = nameInput.value.trim();
             if (name) {
                 currentUser = name;
                 sessionStorage.setItem('chat_username', name);
@@ -539,9 +548,12 @@
             set(settingsRef, {
                 title: newTitle,
                 news: newNews
+            }).then(() => {
+                window.closeModal('admin-dashboard-modal');
+            }).catch((err) => {
+                console.error("Admin save failed:", err);
+                alert("Failed to save settings.");
             });
-            
-            window.closeModal('admin-dashboard-modal');
         };
 
         window.clearChat = () => {
